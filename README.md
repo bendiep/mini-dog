@@ -1,5 +1,7 @@
 # mini dog
 
+<img src="public/mini-dog.svg" alt="mini dog logo" width="64" height="64">
+
 Browse Datadog logs in your browser. Search, filter, and sort logs, bookmark individual entries, or import and export JSON and CSV files.
 
 ## Quick start

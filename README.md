@@ -8,8 +8,6 @@ Browse Datadog logs in your browser. Search, filter, and sort logs, bookmark ind
 
 ## Demo
 
-Both screenshots show fictional checkout logs under the demo account John Doe.
-
 ### Light theme
 
 ![mini dog in light mode showing checkout logs and an expanded, bookmarked error](docs/mini-dog-demo-light.png)
@@ -38,7 +36,10 @@ Datadog sign-in requires your organization to have MCP access. You can also star
 - Filter the logs you've loaded or click a column header to sort them. Click a row to see its full message and attributes.
 - Use **Actions** to export the visible results or open a saved JSON or CSV file. You can open saved files without signing in.
 
-mini dog runs locally for one person. Bookmarks and exports keep copies of logs on your machine. See [where mini dog keeps data](docs/usage.md#where-mini-dog-keeps-data).
+Note:
+
+- mini dog runs locally for a single user
+- Bookmarks are stored in your browser's local storage
 
 ## More details
 

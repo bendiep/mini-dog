@@ -1,6 +1,8 @@
-# mini dog
+<p align="center">
+  <img src="public/mini-dog.svg" alt="mini dog logo" width="64" height="64">
+</p>
 
-<img src="public/mini-dog.svg" alt="mini dog logo" width="64" height="64">
+<h1 align="center">mini dog</h1>
 
 Browse Datadog logs in your browser. Search, filter, and sort logs, bookmark individual entries, or import and export JSON and CSV files.
 

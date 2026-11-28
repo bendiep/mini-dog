@@ -4,6 +4,18 @@
 
 Browse Datadog logs in your browser. Search, filter, and sort logs, bookmark individual entries, or import and export JSON and CSV files.
 
+## Demo
+
+Both screenshots show fictional checkout logs under the demo account John Doe.
+
+### Light theme
+
+![mini dog in light mode showing checkout logs and an expanded, bookmarked error](docs/mini-dog-demo-light.png)
+
+### Dark theme
+
+![mini dog in dark mode showing checkout logs and an expanded, bookmarked error](docs/mini-dog-demo.png)
+
 ## Quick start
 
 You need Node.js 24.2 or newer and a Datadog account with permission to read logs. There are no npm dependencies to install.

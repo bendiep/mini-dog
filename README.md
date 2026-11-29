@@ -18,11 +18,12 @@ Browse Datadog logs in your browser. Search, filter, and sort logs, bookmark ind
 
 ## Quick start
 
-You need Node.js 24.2 or newer and a Datadog account with permission to read logs. There are no npm dependencies to install.
+You need Node.js 24.2 or newer and a Datadog account with permission to read logs.
 
 ```sh
 git clone https://github.com/bendiep/mini-dog.git
 cd mini-dog
+npm ci
 npm start
 ```
 

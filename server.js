@@ -5,7 +5,6 @@ import { AuthError, currentUser, finishLogin, listLogs, loginUrl, signedIn, sign
 const PORT = Number(process.env.PORT ?? 7777);
 const SITE = process.env.DD_SITE ?? 'datadoghq.com';
 const page = await readFile(new URL('./index.html', import.meta.url));
-const logo = await readFile(new URL('./public/mini-dog.svg', import.meta.url));
 const modules = {
   '/log-file.js': await readFile(new URL('./log-file.js', import.meta.url)),
   '/columns.js': await readFile(new URL('./columns.js', import.meta.url)),
@@ -37,7 +36,6 @@ export async function handler(req, res) {
   if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? '')) return send(res, 403, { error: 'Forbidden host' });
   const url = new URL(req.url, 'http://localhost');
   if (req.method === 'GET' && url.pathname === '/') return send(res, 200, page, 'text/html; charset=utf-8');
-  if (req.method === 'GET' && url.pathname === '/public/mini-dog.svg') return send(res, 200, logo, 'image/svg+xml');
   if (req.method === 'GET' && Object.hasOwn(modules, url.pathname)) return send(res, 200, modules[url.pathname], 'text/javascript; charset=utf-8');
   if (req.method === 'GET' && url.pathname === '/api/config') return send(res, 200, { app: appOrigin(SITE) });
   if (req.method === 'GET' && url.pathname === '/auth/login') {

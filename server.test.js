@@ -21,6 +21,15 @@ const server = createServer(handler).listen(0, '127.0.0.1');
 await new Promise(r => server.once('listening', r));
 after(() => server.close());
 
+const MCP_URL = 'https://mcp.datadoghq.com/v1/mcp';
+const initialized = (msg, session) => Response.json(
+  { jsonrpc: '2.0', id: msg.id, result: { protocolVersion: msg.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'fake datadog', version: '1' } } },
+  { headers: { 'mcp-session-id': session } },
+);
+// Unpacks what the MCP SDK passes to fetch. Its GET stream for server notifications is answered 405, as Datadog doesn't offer one.
+const mcpRequest = (url, init) => (init.method === 'GET' ? null : { url: String(url), headers: new Headers(init.headers), msg: JSON.parse(init.body) });
+const notAllowed = () => new Response(null, { status: 405 });
+
 function call(path, { method = 'POST', host = 'localhost', body } = {}) {
   return new Promise((resolve, reject) => {
     const req = request({ port: server.address().port, path, method, headers: { host, 'content-type': 'application/json' } }, res => {
@@ -161,9 +170,11 @@ test('without API keys, search runs through the Datadog MCP sign-in', async t =>
 
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (url, init) => {
-    const msg = JSON.parse(init.body);
-    calls.push({ url, auth: init.headers.authorization, msg });
-    if (msg.method === 'initialize') return Response.json({ jsonrpc: '2.0', id: msg.id, result: {} }, { headers: { 'mcp-session-id': 's1' } });
+    const req = mcpRequest(url, init);
+    if (!req) return notAllowed();
+    const { msg } = req;
+    calls.push({ url: req.url, auth: req.headers.get('authorization'), msg });
+    if (msg.method === 'initialize') return initialized(msg, 's1');
     if (!msg.id) return new Response(null, { status: 202 });
     const value = { data: [{ id: '9', attributes: { timestamp: 't', status: 'error', service: 'web', message: 'down' } }], meta: { page: { after: 'c2' }, elapsed: 7 } };
     const result = { content: [{ type: 'text', text: JSON.stringify({ success: true, value }) }] };
@@ -175,7 +186,7 @@ test('without API keys, search runs through the Datadog MCP sign-in', async t =>
   assert.deepEqual(JSON.parse(res.body), { rows: [toRow({ id: '9', attributes: { timestamp: 't', status: 'error', service: 'web', message: 'down' } })], cursor: 'c2', elapsed: 7 });
 
   assert.deepEqual(calls.map(c => c.msg.method), ['initialize', 'notifications/initialized', 'tools/call']);
-  assert.ok(calls.every(c => c.url === 'https://mcp.datadoghq.com/v1/mcp' && c.auth === 'Bearer mcp-token'));
+  assert.ok(calls.every(c => c.url === MCP_URL && c.auth === 'Bearer mcp-token'));
   const tool = calls[2].msg.params;
   assert.equal(tool.name, 'execute_code');
   assert.ok(tool.arguments.code.includes(JSON.stringify({ query: 'service:"web"', from: 'now-1h', to: 'now' })));
@@ -190,8 +201,9 @@ test('MCP searches too large for one response are split into smaller pages', asy
   const pages = [];
   let cap = 100;
   t.mock.method(globalThis, 'fetch', async (url, init) => {
-    const msg = JSON.parse(init.body);
-    if (msg.method === 'initialize') return Response.json({ jsonrpc: '2.0', id: msg.id, result: {} }, { headers: { 'mcp-session-id': 's1' } });
+    const msg = mcpRequest(url, init)?.msg;
+    if (!msg) return notAllowed();
+    if (msg.method === 'initialize') return initialized(msg, 's1');
     if (!msg.id) return new Response(null, { status: 202 });
     const code = msg.params.arguments.code;
     const limit = Number(code.match(/"limit":(\d+)/)[1]);
@@ -272,11 +284,16 @@ test('serves the UI', async () => {
 });
 
 const OAUTH = {
+  issuer: MCP_URL,
   authorization_endpoint: 'https://app.datadoghq.com/oauth2/v1/authorize',
   token_endpoint: 'https://api.datadoghq.com/oauth2/v1/token',
   registration_endpoint: 'https://api.datadoghq.com/oauth2/v1/register',
+  response_types_supported: ['code'],
+  code_challenge_methods_supported: ['S256'],
+  scopes_supported: ['mcp_all'],
+  token_endpoint_auth_methods_supported: ['none'],
 };
-const TOKEN = { access_token: 'access-1', refresh_token: 'refresh-1', expires_in: 3600 };
+const TOKEN = { access_token: 'access-1', token_type: 'Bearer', refresh_token: 'refresh-1', expires_in: 3600 };
 let issued = 0;
 
 // Fakes Datadog's sign-in and MCP endpoints. Each fake only knows the MCP sessions it issued, so older ones get a 404.
@@ -284,25 +301,32 @@ function fakeDatadog(t, { tokens = [], onMcp = () => {}, revokeStatus = 200 } = 
   const dd = { register: [], token: [], revoke: [], mcp: [], user: [], sessions: new Set() };
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     assert.ok(init?.signal, `${url} was fetched without a timeout`);
-    if (url === 'https://mcp.datadoghq.com/.well-known/oauth-authorization-server') return Response.json(OAUTH);
+    url = String(url);
+    const form = () => Object.fromEntries(new URLSearchParams(init.body));
+    if (url === 'https://mcp.datadoghq.com/.well-known/oauth-protected-resource/v1/mcp') return Response.json({ resource: MCP_URL, authorization_servers: [MCP_URL] });
+    if (url === 'https://mcp.datadoghq.com/.well-known/oauth-authorization-server/v1/mcp') return Response.json(OAUTH);
     if (url === OAUTH.registration_endpoint) {
-      dd.register.push(JSON.parse(init.body));
-      return Response.json({ client_id: 'mini-dog-client' }, { status: 201 });
+      const body = JSON.parse(init.body);
+      dd.register.push(body);
+      return Response.json({ ...body, client_id: 'mini-dog-client' }, { status: 201 });
     }
     if (url === OAUTH.token_endpoint) {
-      dd.token.push(Object.fromEntries(init.body));
+      dd.token.push(form());
       return tokens.length ? Response.json(tokens.shift()) : Response.json({ error: 'invalid_grant' }, { status: 400 });
     }
     if (url === 'https://api.datadoghq.com/oauth2/v1/revoke') {
-      dd.revoke.push(Object.fromEntries(init.body));
+      dd.revoke.push(form());
       return new Response(null, { status: revokeStatus });
     }
     if (url === 'https://api.datadoghq.com/api/v2/current_user') {
-      dd.user.push(init.headers.authorization);
+      dd.user.push(new Headers(init.headers).get('authorization'));
       return Response.json({ data: { attributes: { name: 'Mini Dog', email: 'dog@example.com', handle: 'dog' } } });
     }
-    const msg = JSON.parse(init.body);
-    const c = { method: msg.method, auth: init.headers.authorization, session: init.headers['mcp-session-id'] };
+    if (url !== MCP_URL) return new Response(null, { status: 404 });
+    const req = mcpRequest(url, init);
+    if (!req) return notAllowed();
+    const { msg, headers } = req;
+    const c = { method: msg.method, auth: headers.get('authorization'), session: headers.get('mcp-session-id') ?? undefined };
     dd.mcp.push(c);
     const reply = await onMcp(c);
     if (reply) return reply;
@@ -310,7 +334,7 @@ function fakeDatadog(t, { tokens = [], onMcp = () => {}, revokeStatus = 200 } = 
     if (msg.method === 'initialize') {
       const id = `fake-${++issued}`;
       dd.sessions.add(id);
-      return Response.json({ jsonrpc: '2.0', id: msg.id, result: {} }, { headers: { 'mcp-session-id': id } });
+      return initialized(msg, id);
     }
     if (!msg.id) return new Response(null, { status: 202 });
     const out = { success: true, value: { data: [], meta: {} } };
@@ -373,7 +397,7 @@ test('the sign-in callback trades the code and PKCE verifier for tokens, and onl
 
 test('an MCP request rejected with 401 refreshes the token and retries', async t => {
   const dd = fakeDatadog(t, {
-    tokens: [TOKEN, { access_token: 'access-2', refresh_token: 'refresh-2', expires_in: 3600 }],
+    tokens: [TOKEN, { ...TOKEN, access_token: 'access-2', refresh_token: 'refresh-2' }],
     onMcp: c => c.auth === 'Bearer access-1' && new Response(null, { status: 401 }),
   });
   await signIn();
@@ -405,7 +429,7 @@ test('overlapping searches whose MCP session expired share one new session', asy
 });
 
 test('overlapping searches with an expired token refresh it once and keep the MCP session', async t => {
-  const dd = fakeDatadog(t, { tokens: [TOKEN, { access_token: 'access-2', refresh_token: 'refresh-2', expires_in: 3600 }] });
+  const dd = fakeDatadog(t, { tokens: [TOKEN, { ...TOKEN, access_token: 'access-2', refresh_token: 'refresh-2' }] });
   await signIn();
   await search();
   const { session } = dd.mcp.at(-1);

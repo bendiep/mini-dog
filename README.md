@@ -18,7 +18,7 @@ Browse Datadog logs in your browser. Search, filter, and sort logs, bookmark ind
 
 ## Quick start
 
-You need Node.js 24.2 or newer and a Datadog account with permission to read logs.
+You need Node.js 24.2 or newer and a Datadog account with permission to read logs. Your organization needs MCP access for Datadog sign-in.
 
 ```sh
 git clone https://github.com/bendiep/mini-dog.git
@@ -27,12 +27,11 @@ npm ci
 npm start
 ```
 
-Open <http://localhost:7777> and try `service:api status:error`. On your first search, click **Sign in with Datadog** when prompted, then run the search again.
-
-Datadog sign-in requires your organization to have MCP access. You can also start mini dog with a [Datadog API key and application key](docs/setup.md#api-and-application-keys). If your account uses a site other than `datadoghq.com`, set [`DD_SITE`](docs/setup.md#configuration) before starting.
+Open <http://localhost:7777> and run a search. Click **Sign in with Datadog** when prompted.
 
 ## Usage
 
+- Try `service:api status:error` to find errors from the API service.
 - Pick a time range and select **Load more** to fetch the next page.
 - Filter the logs you've loaded or click a column header to sort them. Click a row to see its full message and attributes.
 - Use **Actions** to export the visible results or open a saved JSON or CSV file. You can open saved files without signing in.

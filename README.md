@@ -10,11 +10,11 @@ Browse Datadog logs in your browser. Search, filter, and sort logs, bookmark ind
 
 ### Light theme
 
-![mini dog in light mode showing checkout logs and an expanded, bookmarked error](docs/mini-dog-demo-light.png)
+![mini dog in light mode showing checkout logs and an expanded, bookmarked error](docs/images/mini-dog-demo-light.png)
 
 ### Dark theme
 
-![mini dog in dark mode showing checkout logs and an expanded, bookmarked error](docs/mini-dog-demo.png)
+![mini dog in dark mode showing checkout logs and an expanded, bookmarked error](docs/images/mini-dog-demo-dark.png)
 
 ## Quick start
 
@@ -30,8 +30,3 @@ npm start
 Open <http://localhost:7777> and run a search. Click **Sign in with Datadog** when prompted.
 
 Note: mini dog runs locally for a single user. Bookmarks are stored in your browser's local storage.
-
-## More details
-
-- [Datadog setup](docs/setup.md) covers sign-in, API keys, configuration, and troubleshooting.
-- [Maintainer notes](docs/maintainer-notes.md) covers live verification, security, internals, and `npm test`.

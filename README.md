@@ -29,20 +29,9 @@ npm start
 
 Open <http://localhost:7777> and run a search. Click **Sign in with Datadog** when prompted.
 
-## Usage
-
-- Try `service:api status:error` to find errors from the API service.
-- Pick a time range and select **Load more** to fetch the next page.
-- Filter the logs you've loaded or click a column header to sort them. Click a row to see its full message and attributes.
-- Use **Actions** to export the visible results or open a saved JSON or CSV file. You can open saved files without signing in.
-
-Note:
-
-- mini dog runs locally for a single user
-- Bookmarks are stored in your browser's local storage
+Note: mini dog runs locally for a single user. Bookmarks are stored in your browser's local storage.
 
 ## More details
 
 - [Datadog setup](docs/setup.md) covers sign-in, API keys, configuration, and troubleshooting.
-- [Using mini dog](docs/usage.md) covers search, columns, history, bookmarks, and file formats.
 - [Maintainer notes](docs/maintainer-notes.md) covers live verification, security, internals, and `npm test`.

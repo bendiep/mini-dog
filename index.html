@@ -75,6 +75,11 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
   #q-hl { position: absolute; inset: 0; padding: 7px 11px; overflow: hidden; white-space: pre; pointer-events: none; }
   #q-hl .tok { border-radius: 3px; background: var(--rule); box-shadow: 0 0 0 3px var(--rule); }
   #q-hl .tok span { color: var(--focus); }
+  #q-x { position: absolute; z-index: 1; display: grid; place-items: center; width: 24px; margin-left: -21px; padding: 0 0 0 6px; border: 0; border-radius: 0 3px 3px 0; background: linear-gradient(to right, transparent, var(--rule) 6px); color: var(--muted); cursor: pointer; }
+  #q-x[hidden] { display: none; }
+  #q-x span { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; }
+  #q-x:hover span { background: var(--muted); color: var(--paper); }
+  #q-x svg { width: 8px; height: 8px; }
   #filter { flex: 0 1 280px; min-width: 0; }
   #custom { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; color: var(--muted); }
   #custom[hidden] { display: none; }
@@ -183,7 +188,8 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
   tr.detail .dd { float: right; margin: 0 0 6px 12px; }
   pre.json { color: var(--muted); }
   .tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 8px; }
-  .tags span { padding: 1px 6px; border: 1px solid var(--rule); border-radius: 4px; color: var(--muted); }
+  .tags button { padding: 1px 6px; border: 1px solid var(--rule); border-radius: 4px; background: none; color: var(--muted); font: inherit; text-align: left; word-break: break-all; cursor: pointer; }
+  .tags button:hover { border-color: var(--brand); color: var(--brand); }
   .empty td { padding: 40px 16px; text-align: center; color: var(--muted); white-space: normal; font-family: var(--sans); }
   #more { display: block; margin: 12px auto 24px; color: var(--brand); border-color: var(--brand); font-weight: 600; }
   #more[hidden] { display: none; }
@@ -254,6 +260,7 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
       <div class="q">
         <div id="q-hl" aria-hidden="true"></div>
         <input id="q" placeholder="service:api status:error  (press / to focus)" autocomplete="off" spellcheck="false">
+        <button type="button" id="q-x" tabindex="-1" hidden><span><svg viewBox="0 0 10 10" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6"/></svg></span></button>
       </div>
       <label for="range" hidden>Time range</label>
       <select id="range">
@@ -517,11 +524,39 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
     const q = $('#q').value;
     let html = '', i = 0;
     for (const m of q.matchAll(PAIR)) {
-      html += `${esc(q.slice(i, m.index))}<span class="tok">${esc(m[1])}<span>${esc(m[2])}</span></span>`;
+      html += `${esc(q.slice(i, m.index))}<span class="tok" data-s="${m.index}" data-e="${m.index + m[0].length}">${esc(m[1])}<span>${esc(m[2])}</span></span>`;
       i = m.index + m[0].length;
     }
     $('#q-hl').innerHTML = html + esc(q.slice(i));
     $('#q-hl').scrollLeft = $('#q').scrollLeft;
+    $('#q-x').hidden = true;
+  }
+
+  function hoverTok(e) {
+    const x = $('#q-x');
+    if (e.target === x) return;
+    const box = $('.q').getBoundingClientRect();
+    const tok = [...$('#q-hl').querySelectorAll('.tok')].find(t => {
+      const r = t.getBoundingClientRect();
+      return e.clientX >= r.left - 3 && e.clientX <= r.right + 3;
+    });
+    const r = tok?.getBoundingClientRect();
+    x.hidden = !r || r.right < box.left || r.left > box.right;
+    if (x.hidden) return;
+    x.dataset.s = tok.dataset.s;
+    x.dataset.e = tok.dataset.e;
+    x.title = x.ariaLabel = `Remove ${tok.textContent}`;
+    x.style.left = `${Math.min(r.right, box.right - 3) - box.left}px`;
+    x.style.top = `${r.top - box.top - 3}px`;
+    x.style.height = `${r.height + 6}px`;
+  }
+
+  function removeTok() {
+    const input = $('#q'), q = input.value, left = input.scrollLeft;
+    const before = q.slice(0, $('#q-x').dataset.s).trimEnd(), after = q.slice($('#q-x').dataset.e).trimStart();
+    input.value = before && after ? `${before} ${after}` : before + after;
+    input.scrollLeft = left;
+    paintQuery();
   }
 
   function fill(req) {
@@ -576,7 +611,7 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
   $('#open-dd').insertAdjacentHTML('beforeend', EXTERNAL);
 
   function detail(r, span) {
-    const tags = r.tags.length ? `<p class="tags">${r.tags.map(t => `<span>${esc(t)}</span>`).join('')}</p>` : '';
+    const tags = r.tags.length ? `<p class="tags">${r.tags.map(t => `<button type="button" class="tag" data-tag="${esc(t)}" title="Add to search">${esc(t)}</button>`).join('')}</p>` : '';
     const copy = `<button type="button" class="copy" data-id="${esc(r.id)}" title="Copy this log as JSON">Copy</button>`;
     const url = ddLogUrl(r);
     const dd = url ? `<a class="dd" href="${esc(url)}" target="_blank" rel="noopener" title="Open this log in Datadog">Open in Datadog${EXTERNAL}</a>` : '';
@@ -723,8 +758,19 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
     tr.setAttribute('aria-expanded', expanded.has(id));
   }
 
+  function addTag(tag) {
+    const i = tag.indexOf(':');
+    const v = tag.slice(i + 1);
+    const term = (i > 0 ? tag.slice(0, i + 1) : '') + (/^[\w.@-]+$/.test(v) ? v : `"${v.replace(/["\\]/g, '\\$&')}"`);
+    const q = $('#q').value.trim();
+    if (!` ${q} `.includes(` ${term} `)) $('#q').value = q ? `${q} ${term}` : term;
+    $('#q').scrollLeft = $('#q').scrollWidth;
+    paintQuery();
+  }
+
   function logClick(e, expanded) {
-    const b = e.target.closest('.mark, .copy');
+    const b = e.target.closest('.mark, .copy, .tag');
+    if (b?.matches('.tag')) return addTag(b.dataset.tag);
     if (b) return b.matches('.mark') ? mark(b.dataset.id) : copyLog(b);
     const tr = e.target.closest('tr.log');
     if (tr && !getSelection().toString()) toggle(tr, expanded);
@@ -765,6 +811,10 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
     }
   });
   for (const ev of ['input', 'scroll', 'keyup', 'pointerup', 'blur']) $('#q').addEventListener(ev, paintQuery);
+  $('.q').addEventListener('pointermove', hoverTok);
+  $('.q').addEventListener('pointerleave', () => { $('#q-x').hidden = true; });
+  $('#q-x').addEventListener('mousedown', e => e.preventDefault());
+  $('#q-x').addEventListener('click', removeTok);
   $('#filter').addEventListener('input', render);
   $('#filter').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = ''; render(); } });
   $('#chips').addEventListener('click', e => {

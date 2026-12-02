@@ -4,7 +4,7 @@
 
 <h1 align="center">mini dog</h1>
 
-Browse Datadog logs in your browser. Search, filter, and sort logs, bookmark individual entries, or import and export JSON and CSV files.
+A simple local app for browsing Datadog logs when Datadog feels slow.
 
 ## Demo
 

@@ -4,7 +4,7 @@
 
 <h1 align="center">mini dog</h1>
 
-A simple local app for browsing Datadog logs when Datadog feels slow.
+A simple local alternative for browsing Datadog logs when Datadog feels slow
 
 ## Demo
 

@@ -16,9 +16,13 @@ Browse Datadog logs in your browser. Search, filter, and sort logs, bookmark ind
 
 ![mini dog in dark mode showing checkout logs and an expanded, bookmarked error](docs/images/mini-dog-demo-dark.png)
 
-## Quick start
+## Requirements
 
-You need Node.js 24.2 or newer and a Datadog account with permission to read logs. Your organization needs MCP access for Datadog sign-in.
+- Node.js 24.2 or newer and npm.
+- A Datadog account with permission to read logs and MCP access enabled by your organisation. Sign in with Datadog and approve mini dog.
+  - Alternatively, use a Datadog API key and an application key with `logs_read_data` permission. See [Datadog setup](docs/setup.md#api-and-application-keys).
+
+## Quick start
 
 ```sh
 git clone https://github.com/bendiep/mini-dog.git

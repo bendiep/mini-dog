@@ -6,16 +6,16 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { formatCsvLogFile, parseCsvLogFile, parseLogFile } from './log-file.js';
-import { compareRows, fieldsOf } from './columns.js';
+import { formatCsvLogFile, parseCsvLogFile, parseLogFile } from '../src/log-file.js';
+import { compareRows, fieldsOf } from '../src/columns.js';
 
 process.env.HOME = mkdtempSync(join(tmpdir(), 'mini-dog-test-'));
 mkdirSync(join(process.env.HOME, '.mini-dog'));
 writeFileSync(join(process.env.HOME, '.mini-dog', 'auth.json'), JSON.stringify({ clientId: 'c', accessToken: 'mcp-token', expiresAt: Date.now() + 3_600_000 }));
 process.env.DD_API_KEY = 'api-key';
 process.env.DD_APP_KEY = 'app-key';
-const { appOrigin, handler, toRow } = await import('./server.js');
-const { listLogs } = await import('./mcp.js');
+const { appOrigin, handler, toRow } = await import('../src/server.js');
+const { listLogs } = await import('../src/mcp.js');
 
 const server = createServer(handler).listen(0, '127.0.0.1');
 await new Promise(r => server.once('listening', r));
@@ -44,7 +44,7 @@ test('sign-in saved by the previous version moves to the new location', () => {
   const home = mkdtempSync(join(tmpdir(), 'mini-dog-test-'));
   mkdirSync(join(home, '.minidog'));
   writeFileSync(join(home, '.minidog', 'auth.json'), '{"accessToken":"old"}');
-  execFileSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(new URL('./mcp.js', import.meta.url).href)})`], { env: { ...process.env, HOME: home } });
+  execFileSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(new URL('../src/mcp.js', import.meta.url).href)})`], { env: { ...process.env, HOME: home } });
   assert.equal(readFileSync(join(home, '.mini-dog', 'auth.json'), 'utf8'), '{"accessToken":"old"}');
   assert.equal(existsSync(join(home, '.minidog')), false);
 });

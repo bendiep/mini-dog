@@ -1,4 +1,13 @@
 export const LEVELS = ['error', 'warn', 'info', 'debug'];
+export const LEVEL = { emergency: 'error', alert: 'error', critical: 'error', error: 'error', warn: 'warn', warning: 'warn', notice: 'info', info: 'info', ok: 'info', debug: 'debug', trace: 'debug' };
+
+// Unknown statuses show as info, so hiding info can only exclude the known info statuses from the search.
+export function excludeLevels(query, hide = []) {
+  const statuses = Object.keys(LEVEL).filter(s => hide.includes(LEVEL[s]));
+  if (!statuses.length) return query;
+  const q = (query ?? '').trim();
+  return `${q && q !== '*' ? `(${q}) ` : ''}-status:(${statuses.join(' OR ')})`;
+}
 // Extra columns are keyed "@path.to.attr" for custom attributes and "#key" for key:value tags.
 export const LABEL = { time: 'Time', status: 'Status', service: 'Service', host: 'Host', message: 'Message' };
 

@@ -108,6 +108,9 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
   .chip:hover { border-color: var(--c); }
   .chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
   .chip[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+  .chip.unloaded { border-style: dashed; background: var(--panel); text-decoration: none; }
+  .chip.unloaded[aria-pressed="false"] { opacity: .7; }
+  .chip.unloaded[aria-pressed="false"]::before { background: none; box-shadow: inset 0 0 0 1.5px var(--c); }
   #meta { margin-left: auto; color: var(--muted); font: 12px var(--mono); }
   #age { color: var(--muted); font: 12px var(--mono); }
   #age::before { content: "· "; }
@@ -292,8 +295,8 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
       <span id="chips"></span>
       <span id="meta" aria-live="polite"></span>
       <span id="age" hidden></span>
-      <button type="button" id="refresh" aria-label="Refresh" title="Run the last search again" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5"/></svg></button>
-      <a id="open-dd" target="_blank" rel="noopener" title="Open this search in Datadog. The filter box and status chips are not included." hidden>Open in Datadog</a>
+      <button type="button" id="refresh" aria-label="Refresh" title="Run the last search again with the current status chips" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5"/></svg></button>
+      <a id="open-dd" target="_blank" rel="noopener" title="Open this search in Datadog. The filter box is not included." hidden>Open in Datadog</a>
       <details id="columns">
         <summary>Columns</summary>
         <div class="menu">
@@ -361,7 +364,7 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
 </dialog>
 <script type="module">
   import { formatCsvLogFile, parseCsvLogFile, parseLogFile } from './log-file.js';
-  import { LABEL, LEVELS, compareRows, fieldsOf, text, value } from './columns.js';
+  import { LABEL, LEVEL, LEVELS, compareRows, excludeLevels, fieldsOf, text, value } from './columns.js';
 
   const $ = s => document.querySelector(s);
   $('#icon').href = `data:image/svg+xml,${encodeURIComponent($('.logo').outerHTML)}`;
@@ -375,7 +378,6 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
     const b = e.target.closest('button');
     if (b) setTheme(b.value);
   });
-  const LEVEL = { emergency: 'error', alert: 'error', critical: 'error', error: 'error', warn: 'warn', warning: 'warn', notice: 'info', info: 'info', ok: 'info', debug: 'debug', trace: 'debug' };
   let rows = [], shown = [], cursor = null, last = null, elapsed = null;
   // Datadog's web app origin, and the absolute window (ms) the loaded search covered; null when logs were imported.
   let app = null, win = null;
@@ -425,7 +427,8 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
 
   let seq = 0, running = false, prev;
   async function search(more, again) {
-    const req = more ? { ...last, cursor } : again ? last : { query: $('#q').value.trim(), ...timeRange(), limit: Number($('#limit').value) };
+    const req = more ? { ...last, cursor }
+      : { ...(again ? last : { query: $('#q').value.trim(), ...timeRange(), limit: Number($('#limit').value) }), hide: LEVELS.filter(l => hidden.has(l)) };
     if (req.to && req.from >= req.to) return showError('Invalid time range: the start must be before the end.');
     const id = ++seq;
     // A search started mid-flight must not snapshot the skeleton or "Searching…" as the state to restore.
@@ -439,7 +442,7 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
     $('#err').hidden = true;
     const at = Date.now();
     try {
-      const res = await fetch('/api/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req) });
+      const res = await fetch('/api/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...req, query: excludeLevels(req.query, req.hide) }) });
       const body = await res.json();
       if (id !== seq) return;
       if (!res.ok) throw Object.assign(new Error(body.error), { login: body.login });
@@ -499,7 +502,8 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
 
   const sameQuery = (a, b) => (a ?? '').trim().replace(/\s+/g, ' ') === (b ?? '').trim().replace(/\s+/g, ' ');
   function remember(req) {
-    recent = [{ ...req, at: Date.now() }, ...recent.filter(h => !sameQuery(h.query, req.query))].slice(0, 25);
+    const { hide, ...entry } = req;
+    recent = [{ ...entry, at: Date.now() }, ...recent.filter(h => !sameQuery(h.query, req.query))].slice(0, 25);
     saveRecent();
   }
 
@@ -514,7 +518,7 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
       const q = esc(h.query || '*'), range = esc(rangeLabel(h));
       const when = h.at ? short(h.at) : '—';
       return `<tr><td class="q">${q}</td><td>${range}</td><td>${esc(h.limit ?? 100)}</td><td class="when">${when}</td>`
-        + `<td class="act"><button type="button" class="use primary" data-i="${i}" aria-label="Run ${q} · ${range}">Select</button>`
+        + `<td class="act"><button type="button" class="use primary" data-i="${i}" aria-label="Select ${q} · ${range}">Select</button>`
         + `<button type="button" class="del" data-i="${i}" aria-label="Delete ${q} · ${range} from history" title="Delete">${TRASH}</button></td></tr>`;
     }).join('') : '<tr class="empty"><td colspan="5">No searches yet. Run a query and it will show up here.</td></tr>';
   }
@@ -567,6 +571,9 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
     showCustom();
     $('#limit').value = String(req.limit ?? 100);
     if (!$('#limit').value) $('#limit').value = '100';
+    hidden.clear();
+    for (const l of LEVELS) if (Array.isArray(req.hide) && req.hide.includes(l)) hidden.add(l);
+    last || rows.length ? render() : renderChips();
   }
 
   const UNIT = { m: 6e4, h: 36e5, d: 864e5 };
@@ -593,18 +600,19 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
     return { from: at - n * UNIT[u], to: at };
   };
   const ddUrl = params => `${app}/logs?${new URLSearchParams({ ...params, live: 'false' })}`;
+  const lastQuery = () => excludeLevels(last.query, last.hide) || '*';
   const LOG_WINDOW = 15 * 6e4;
   function ddLogUrl(r) {
     const t = Date.parse(r.time);
     if (!app || r.imported || !r.id || isNaN(t)) return null;
     // Bookmarks from older searches have no query to show behind the panel, so they get a window around the log instead.
-    if (win && last && rows.some(x => x.id === r.id)) return ddUrl({ event: r.id, query: last.query || '*', from_ts: win.from, to_ts: win.to });
+    if (win && last && rows.some(x => x.id === r.id)) return ddUrl({ event: r.id, query: lastQuery(), from_ts: win.from, to_ts: win.to });
     return ddUrl({ event: r.id, from_ts: t - LOG_WINDOW, to_ts: t + LOG_WINDOW });
   }
   function renderSearchLink() {
     const show = Boolean(app && win && last);
     $('#open-dd').hidden = !show;
-    if (show) $('#open-dd').href = ddUrl({ query: last.query || '*', from_ts: win.from, to_ts: win.to });
+    if (show) $('#open-dd').href = ddUrl({ query: lastQuery(), from_ts: win.from, to_ts: win.to });
   }
 
   const EXTERNAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg>';
@@ -666,6 +674,7 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
         from: last.from,
         ...(last.to ? { to: last.to } : {}),
         limit: last.limit,
+        ...(last.hide?.length ? { hide: last.hide } : {}),
       },
       logs: list.map(record),
     }, null, 2) },
@@ -713,19 +722,30 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
     + list.map((k, i) => cell(r, k, i ? '' : `<button type="button" class="mark" data-id="${esc(r.id)}" aria-pressed="${isMarked(r.id)}" aria-label="Bookmark" title="Bookmark">${STAR}</button>`)).join('')
     + `</tr>${expanded.has(r.id) ? detail(r, list.length) : ''}`;
 
+  function renderChips() {
+    const searched = Boolean(last || rows.length);
+    const unloaded = searched ? last?.hide ?? [] : LEVELS;
+    const counts = Object.fromEntries(LEVELS.map(l => [l, 0]));
+    for (const r of rows) counts[r.level]++;
+    $('#chips').innerHTML = LEVELS.map(l => unloaded.includes(l)
+      ? `<button class="chip unloaded l-${l}" data-level="${l}" aria-pressed="${!hidden.has(l)}" title="${searched ? `Not loaded by the last search. Search again to load ${l} logs.` : 'Hidden levels are left out of the search.'}">${l} –</button>`
+      : `<button class="chip l-${l}" data-level="${l}" aria-pressed="${!hidden.has(l)}">${l} ${counts[l]}</button>`).join(' ');
+    return counts;
+  }
+
   function render() {
     const terms = $('#filter').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     shown = rows.filter(r => !hidden.has(r.level) && terms.every(t => r.hay.includes(t)));
     const { key, dir } = sort;
     shown.sort((a, b) => compareRows(a, b, key, dir));
 
+    const missing = (last?.hide ?? []).filter(l => !hidden.has(l));
     $('#rows').innerHTML = shown.length
       ? shown.map(r => logRow(r, open)).join('')
-      : `<tr class="empty"><td colspan="${view.length}">${rows.length ? 'No loaded logs match the filter. Clear it or turn a status back on.' : 'No logs found. Widen the time range or loosen the query.'}</td></tr>`;
+      : `<tr class="empty"><td colspan="${view.length}">${missing.length ? `The last search left out ${missing.join(' and ')} logs. Search again to load them.`
+        : rows.length ? 'No loaded logs match the filter. Clear it or turn a status back on.' : 'No logs found. Widen the time range or loosen the query.'}</td></tr>`;
 
-    const counts = Object.fromEntries(LEVELS.map(l => [l, 0]));
-    for (const r of rows) counts[r.level]++;
-    $('#chips').innerHTML = LEVELS.map(l => `<button class="chip l-${l}" data-level="${l}" aria-pressed="${!hidden.has(l)}">${l} ${counts[l]}</button>`).join(' ');
+    const counts = renderChips();
     $('#dist').innerHTML = LEVELS.map(l => counts[l] ? `<span class="l-${l}" style="flex: ${counts[l]}"></span>` : '').join('');
 
     for (const th of document.querySelectorAll('main th')) {
@@ -805,9 +825,9 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
       saveRecent();
       ($('#history-rows button[data-i]') ?? $('#close-history')).focus();
     } else {
-      fill(recent[b.dataset.i]);
+      fill({ ...recent[b.dataset.i], hide: [] });
       $('#history').close();
-      search(false);
+      $('#q').focus();
     }
   });
   for (const ev of ['input', 'scroll', 'keyup', 'pointerup', 'blur']) $('#q').addEventListener(ev, paintQuery);
@@ -821,7 +841,7 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
     const l = e.target.closest('[data-level]')?.dataset.level;
     if (!l) return;
     hidden.has(l) ? hidden.delete(l) : hidden.add(l);
-    render();
+    last || rows.length ? render() : renderChips();
   });
   $('thead').addEventListener('click', e => {
     const k = e.target.closest('button')?.closest('th').dataset.k;
@@ -956,6 +976,7 @@ document.documentElement.dataset.theme = localStorage.miniDogTheme ?? 'system';<
 
   renderRecent();
   renderMarks();
+  renderChips();
   loadSession();
   fetch('/api/config').then(r => r.json()).then(c => { app = c.app; renderSearchLink(); }).catch(() => {});
   const saved = JSON.parse(localStorage.miniDog ?? 'null');

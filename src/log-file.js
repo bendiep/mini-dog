@@ -1,8 +1,10 @@
+import { LEVELS } from './columns.js';
+
 const TEXT_FIELDS = ['id', 'time', 'status', 'service', 'host', 'message'];
 const RANGES = new Set(['now-15m', 'now-1h', 'now-4h', 'now-1d', 'now-2d', 'now-7d', 'now-15d']);
 const LIMITS = new Set([100, 250, 500, 1000]);
 const CSV_FIELDS = ['time', 'status', 'service', 'host', 'message', 'tags', 'attributes', 'id'];
-const CSV_META = ['mini_dog_version', 'mini_dog_query', 'mini_dog_from', 'mini_dog_to', 'mini_dog_limit'];
+const CSV_META = ['mini_dog_version', 'mini_dog_query', 'mini_dog_from', 'mini_dog_to', 'mini_dog_limit', 'mini_dog_hide'];
 
 export function parseLogFile(text) {
   let data;
@@ -27,7 +29,7 @@ export function parseLogFile(text) {
 export function formatCsvLogFile(logs, search) {
   logs = cleanLogs(logs);
   if (search !== null && !validSearch(search)) throw new Error('The saved search settings are invalid.');
-  const meta = ['1', search?.query ?? '', search?.from ?? '', search?.to ?? '', search?.limit ?? ''];
+  const meta = ['1', search?.query ?? '', search?.from ?? '', search?.to ?? '', search?.limit ?? '', search?.hide?.join(' ') ?? ''];
   return '\uFEFF' + [[...CSV_FIELDS, ...CSV_META].join(','),
     ...logs.map(log => [...CSV_FIELDS.map(key => csvCell(log[key])), ...meta.map(csvCell)].join(','))].join('\r\n');
 }
@@ -38,7 +40,7 @@ export function parseCsvLogFile(text) {
   const columns = Object.fromEntries(header.map((name, i) => [name, i]));
   if (CSV_FIELDS.some(name => columns[name] === undefined)) throw new Error('Expected CSV columns exported by mini dog.');
 
-  const meta = Object.fromEntries(['version', 'query', 'from', 'to', 'limit']
+  const meta = Object.fromEntries(['version', 'query', 'from', 'to', 'limit', 'hide']
     .map(name => [name, columns[`mini_dog_${name}`] ?? columns[`minidog_${name}`]]));
   const modern = meta.version !== undefined;
   const rows = data.filter(row => row.some(cell => cell !== ''));
@@ -65,6 +67,7 @@ export function parseCsvLogFile(text) {
         from: decodeCsvCell(row[meta.from]),
         ...(row[meta.to] ? { to: decodeCsvCell(row[meta.to]) } : {}),
         limit: Number(row[meta.limit]),
+        ...(row[meta.hide] ? { hide: row[meta.hide].split(' ') } : {}),
       };
     }
   }
@@ -88,11 +91,13 @@ const cleanSearch = search => search && ({
   from: search.from,
   ...(search.to ? { to: search.to } : {}),
   limit: search.limit,
+  ...(search.hide?.length ? { hide: search.hide } : {}),
 });
 
 function validSearch(search) {
   if (!search || typeof search !== 'object' || Array.isArray(search)
     || typeof search.query !== 'string' || !LIMITS.has(search.limit)) return false;
+  if (search.hide !== undefined && !(Array.isArray(search.hide) && search.hide.every(l => LEVELS.includes(l)))) return false;
   if (search.to === undefined) return RANGES.has(search.from);
   if (typeof search.from !== 'string' || typeof search.to !== 'string') return false;
   const from = Date.parse(search.from), to = Date.parse(search.to);

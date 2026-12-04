@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { formatCsvLogFile, parseCsvLogFile, parseLogFile } from '../src/log-file.js';
-import { compareRows, fieldsOf } from '../src/columns.js';
+import { compareRows, excludeLevels, fieldsOf } from '../src/columns.js';
 
 process.env.HOME = mkdtempSync(join(tmpdir(), 'mini-dog-test-'));
 mkdirSync(join(process.env.HOME, '.mini-dog'));
@@ -71,11 +71,20 @@ test('sorting keeps missing values last and orders numbers before strings', () =
   assert.deepEqual(levels.toSorted((a, b) => compareRows(a, b, 'status', 1)).map(r => r.level), ['debug', 'info', 'warn', 'error']);
 });
 
+test('hidden levels are excluded from the Datadog query', () => {
+  assert.equal(excludeLevels('service:api', []), 'service:api');
+  assert.equal(excludeLevels('service:api OR host:x', ['warn']), '(service:api OR host:x) -status:(warn OR warning)');
+  assert.equal(excludeLevels('*', ['warn', 'debug']), '-status:(warn OR warning OR debug OR trace)');
+  assert.equal(excludeLevels('', ['warn']), '-status:(warn OR warning)');
+});
+
 test('parseLogFile accepts exported logs and rejects incomplete data', () => {
   const log = { id: '1', time: 't', status: 'info', service: 'api', host: 'web-1', message: 'ok', tags: ['env:test'], attributes: { request_id: 'r1' } };
   const search = { query: 'service:api', from: 'now-1h', limit: 250 };
   assert.deepEqual(parseLogFile(JSON.stringify([{ ...log, hay: 'internal' }])), { search: null, logs: [log] });
   assert.deepEqual(parseLogFile(JSON.stringify({ version: 1, search, logs: [log] })), { search, logs: [log] });
+  assert.deepEqual(parseLogFile(JSON.stringify({ version: 1, search: { ...search, hide: ['warn'] }, logs: [log] })).search, { ...search, hide: ['warn'] });
+  assert.throws(() => parseLogFile(JSON.stringify({ version: 1, search: { ...search, hide: ['loud'] }, logs: [log] })), /search settings are invalid/);
   assert.throws(() => parseLogFile(JSON.stringify([{ ...log, tags: 'env:test' }])), /Log 1 does not have the full mini dog structure/);
   assert.throws(() => parseLogFile(JSON.stringify({ version: 1, search: { ...search, limit: 50 }, logs: [log] })), /search settings are invalid/);
   assert.throws(() => parseLogFile('{'), /not valid JSON/);
@@ -86,7 +95,7 @@ test('CSV logs and search settings round-trip and older exports still load', () 
     id: '1', time: '2026-11-26T01:00:00Z', status: 'error', service: 'api', host: 'web-1',
     message: '=failed, with "quotes"\nand a newline', tags: ['env:test', 'label:two words'], attributes: { request_id: 'r1' },
   };
-  const search = { query: 'service:api status:error', from: '2026-11-26T00:00:00.000Z', to: '2026-11-26T02:00:00.000Z', limit: 500 };
+  const search = { query: 'service:api status:error', from: '2026-11-26T00:00:00.000Z', to: '2026-11-26T02:00:00.000Z', limit: 500, hide: ['warn', 'debug'] };
   const csv = formatCsvLogFile([log], search);
   assert.match(csv, /^\uFEFFtime,status,service,host,message,tags,attributes,id,mini_dog_version,/);
   assert.deepEqual(parseCsvLogFile(csv), { search, logs: [log] });
